@@ -58,7 +58,7 @@ void enableRawMode() {
   }
 }
 
-void saveFileContent(FILE *file, char fileContent[4096][4096]) {
+void getCurrentFileContent(FILE *file, char fileContent[4096][4096]) {
   char line[4096];
   int linePointer = 0;
 
@@ -68,6 +68,14 @@ void saveFileContent(FILE *file, char fileContent[4096][4096]) {
     strncpy(fileContent[linePointer], line, 4096 - 1);
     linePointer++;
   }
+}
+
+void saveFileContent(FILE *file, char fileContent[4096][4096]) {
+  rewind(file);
+  for (int i = 0; i < 4096; i++) {
+    fputs(fileContent[i], file);
+  }
+  fflush(file);
 }
 
 void printFileContent(char fileContent[4096][4096], int rowSize) {
@@ -94,8 +102,8 @@ void moveCursor(struct cursor *c, struct direction *d) {
   c->row += d->row;
   c->column += d->column;
 
-  if(c->row < 1) c->row = 1;
-  if(c->column < 1) c->column = 1;
+  if(c->row < 0) c->row = 0;
+  if(c->column < 0) c->column = 0;
   updateCursorOnScreen(c);
 }
 
@@ -104,7 +112,7 @@ int main(int argc, char *argv[]) {
     fprintf(stderr, "Please provide a filename.\n");
     return 1;
   }
-  FILE *file = fopen(argv[1], "a+");
+  FILE *file = fopen(argv[1], "r+");
   if (file == NULL) {
     printf("Error opening file!\n");
     return 1;
@@ -118,21 +126,20 @@ int main(int argc, char *argv[]) {
     return 1; 
   }
 
-  saveFileContent(file, fileContent);
+  getCurrentFileContent(file, fileContent);
 
   printf("%s", ENTER_ALT_SCREEN);
   printf("%s", CURSOR_HOME);
   fflush(stdout);
   printFileContent(fileContent, rowSize);
   
-  struct cursor c = {row: 1, column: 1};
+  struct cursor c = {row: 0, column: 0};
   updateCursorOnScreen(&c);
 
   enableRawMode();
 
-  enum EditorMode { NORMAL_MODE, INSERT_MODE };
+  enum EditorMode { NORMAL_MODE, INSERT_MODE, COMMAND_MODE };
   enum EditorMode current_mode = NORMAL_MODE;
-
 
   char c_in;
 
@@ -142,7 +149,6 @@ int main(int argc, char *argv[]) {
     if (read(STDIN_FILENO, &c_in, 1) != 1) continue;
 
     if (current_mode == NORMAL_MODE) {
-      enableRawMode();
       switch (c_in)
       {
         case DOWN_KEY:
@@ -160,12 +166,14 @@ int main(int argc, char *argv[]) {
         case INSERT_KEY:
           current_mode = INSERT_MODE;
           break;
+        case ':':
+          current_mode = COMMAND_MODE;
+          break;
         default:
           break;
       }
     }
     else if (current_mode == INSERT_MODE) {
-      tcsetattr(STDIN_FILENO, TCSADRAIN, &orig_termios);
       switch (c_in)
       {
       case ESC_KEY:
@@ -173,16 +181,30 @@ int main(int argc, char *argv[]) {
         break;
       default:
         write(STDOUT_FILENO, &c_in, 1);
+        fileContent[c.row][c.column] = c_in;
         moveCursor(&c, &(struct direction){row: 0, column: 1});
         //saveChar()
         break;
       }
     }
+    else if (current_mode == COMMAND_MODE){
+      raw.c_lflag &= ~(ECHO | ICANON);
+      tcsetattr(STDIN_FILENO, TCSADRAIN, &raw);
+      switch (c_in){
+        case 'q':
+          saveFileContent(file, fileContent);
+          return 0;
+        default:
+          break;
+      }
+    }
   }
 
   free(fileContent);
+  fclose(file);
   disableRawMode();
   printf("%s", EXIT_ALT_SCREEN);
-  fclose(file);
+  printf("%s", CURSOR_HOME);
+  fflush(stdout);
   return 0;
 }
