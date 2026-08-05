@@ -183,13 +183,10 @@ int main(int argc, char *argv[]) {
         write(STDOUT_FILENO, &c_in, 1);
         fileContent[c.row][c.column] = c_in;
         moveCursor(&c, &(struct direction){row: 0, column: 1});
-        //saveChar()
         break;
       }
     }
     else if (current_mode == COMMAND_MODE){
-      raw.c_lflag &= ~(ECHO | ICANON);
-      tcsetattr(STDIN_FILENO, TCSADRAIN, &raw);
       switch (c_in){
         case 'q':
           saveFileContent(file, fileContent);
@@ -202,7 +199,6 @@ int main(int argc, char *argv[]) {
 
   free(fileContent);
   fclose(file);
-  disableRawMode();
   printf("%s", EXIT_ALT_SCREEN);
   printf("%s", CURSOR_HOME);
   fflush(stdout);
