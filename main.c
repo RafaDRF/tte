@@ -11,7 +11,6 @@
 #define RIGHT_KEY 'l'
 #define INSERT_KEY 'i'
 #define ESC_KEY 27
-#define BACKSPACE_KEY 8
 
 // ========================================
 // Prevent terminal echo TODO: review this code 
@@ -59,10 +58,6 @@ void enableRawMode() {
   }
 }
 
-// ========================================
-// Prevent terminal end 
-// ========================================
-
 struct direction
 {
   int row;
@@ -72,18 +67,6 @@ struct cursor
 {
   int row;
   int column;
-};
-struct editorRow
-{
-  int index;
-  int size;
-  char *chars;
-};
-
-struct editorConfig
-{
-  int numRows;
-  struct editorRow *row;
 };
 
 void printFileContent(FILE *file) {
@@ -108,7 +91,7 @@ void moveCursor(struct cursor *c, struct direction *d) {
 
 int main(int argc, char *argv[]) {
   if (argc != 2) {
-    fprintf(stderr, "Usage: %s <filename>\n", argv[0]);
+    fprintf(stderr, "Please provide a filename.\n");
     return 1;
   }
   FILE *file = fopen(argv[1], "a+");
@@ -130,13 +113,16 @@ int main(int argc, char *argv[]) {
   enum EditorMode { NORMAL_MODE, INSERT_MODE };
   enum EditorMode current_mode = NORMAL_MODE;
 
+
   char c_in;
+
   for(;;){
     fflush(stdout);
     
     if (read(STDIN_FILENO, &c_in, 1) != 1) continue;
 
     if (current_mode == NORMAL_MODE) {
+      enableRawMode();
       switch (c_in)
       {
         case DOWN_KEY:
@@ -159,32 +145,20 @@ int main(int argc, char *argv[]) {
       }
     }
     else if (current_mode == INSERT_MODE) {
+      tcsetattr(STDIN_FILENO, TCSADRAIN, &orig_termios);
       switch (c_in)
       {
       case ESC_KEY:
         current_mode = NORMAL_MODE;
         break;
-      case BACKSPACE_KEY:
-        moveCursor(&c, &(struct direction){row: 0, column: -1});
-        write(STDOUT_FILENO, "\b", 1);
-        break;
       default:
         write(STDOUT_FILENO, &c_in, 1);
         moveCursor(&c, &(struct direction){row: 0, column: 1});
+        //saveChar()
         break;
       }
     }
   }
-
-  // if (fgets(user_input, sizeof(user_input), stdin) != NULL) {
-
-  //   user_input[strcspn(user_input, "\n")] = 0;
-
-  //   fprintf(file, "%s", user_input);
-  //   fprintf(file, "\n");
-  // } else {
-  //   printf("Error reading input.\n");
-  // }
 
   disableRawMode();
   printf("%s", EXIT_ALT_SCREEN);
