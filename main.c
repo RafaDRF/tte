@@ -58,6 +58,23 @@ void enableRawMode() {
   }
 }
 
+void saveFileContent(FILE *file, char fileContent[4096][4096]) {
+  char line[4096];
+  int linePointer = 0;
+
+  while (fgets(line, sizeof(line), file) != NULL) {
+    if (linePointer >= 4096) break;
+    
+    strncpy(fileContent[linePointer], line, 4096 - 1);
+    linePointer++;
+  }
+}
+
+void printFileContent(char fileContent[4096][4096], int rowSize) {
+  for (int i = 0; i < rowSize; i++) {
+    printf("%s", fileContent[i]);
+  }
+}
 struct direction
 {
   int row;
@@ -68,13 +85,6 @@ struct cursor
   int row;
   int column;
 };
-
-void printFileContent(FILE *file) {
-  char line[4096];
-  while (fgets(line, sizeof(line), file) != NULL) {
-    printf("%s", line);
-  }
-}
 
 void updateCursorOnScreen(struct cursor *c) {
   printf("\x1b[%d;%dH", c->row, c->column);
@@ -100,10 +110,20 @@ int main(int argc, char *argv[]) {
     return 1;
   }
 
+  const int rowSize = 4096;
+  const int columnSize = 4096;
+  char (*fileContent)[columnSize] = malloc(rowSize * sizeof(*fileContent));
+
+  if (fileContent == NULL) {
+    return 1; 
+  }
+
+  saveFileContent(file, fileContent);
+
   printf("%s", ENTER_ALT_SCREEN);
   printf("%s", CURSOR_HOME);
   fflush(stdout);
-  printFileContent(file);
+  printFileContent(fileContent, rowSize);
   
   struct cursor c = {row: 1, column: 1};
   updateCursorOnScreen(&c);
@@ -160,6 +180,7 @@ int main(int argc, char *argv[]) {
     }
   }
 
+  free(fileContent);
   disableRawMode();
   printf("%s", EXIT_ALT_SCREEN);
   fclose(file);
